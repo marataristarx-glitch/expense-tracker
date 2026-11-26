@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Статистика расходов</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; padding: 0 15px; }
+        .charts-container { display: flex; flex-wrap: wrap; gap: 30px; margin-top: 20px; }
+        .chart-box { flex: 1; min-width: 350px; border: 1px solid #ddd; padding: 15px; border-radius: 8px; }
+        .filters { background: #f5f5f5; padding: 10px; border-radius: 6px; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>Статистика расходов</h2>
+        <a href="/">← Вернуться к списку трат</a>
+    </div>
+
+    <div class="charts-container">
+        <div class="chart-box">
+            <h3>Расходы по категориям</h3>
+            <div class="filters">
+                <label>От: <input type="date" id="dateFrom"></label>
+                <label>До: <input type="date" id="dateTo"></label>
+                <button onclick="loadCategoryChart()">Обновить</button>
+            </div>
+            <canvas id="categoryChart"></canvas>
+        </div>
+
+        <div class="chart-box">
+            <h3>Расходы по месяцам</h3>
+            <div class="filters">
+                <label>Год: <input type="number" id="yearInput" value="2026" style="width: 80px;"></label>
+                <button onclick="loadMonthChart()">Обновить</button>
+            </div>
+            <canvas id="monthChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let catChartInstance = null;
+        let monthChartInstance = null;
+
+        async function loadCategoryChart() {
+            const from = document.getElementById('dateFrom').value;
+            const to = document.getElementById('dateTo').value;
+            
+            const response = await fetch(`/api/stats/by-category?from=${from}&to=${to}`);
+            const data = await response.json();
+
+            const labels = data.map(item => item.category);
+            const totals = data.map(item => item.total);
+
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            if (catChartInstance) catChartInstance.destroy();
+
+            catChartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: totals,
+                        backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF']
+                    }]
+                }
+            });
+        }
+
+        async function loadMonthChart() {
+            const year = document.getElementById('yearInput').value;
+
+            const response = await fetch(`/api/stats/by-month?year=${year}`);
+            const data = await response.json();
+
+            const labels = data.map(item => item.month);
+            const totals = data.map(item => item.total);
+
+            const ctx = document.getElementById('monthChart').getContext('2d');
+            if (monthChartInstance) monthChartInstance.destroy();
+
+            monthChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Сумма трат (руб.)',
+                        data: totals,
+                        backgroundColor: '#36A2EB'
+                    }]
+                }
+            });
+        }
+
+        loadCategoryChart();
+        loadMonthChart();
+    </script>
+
+</body>
+</html>

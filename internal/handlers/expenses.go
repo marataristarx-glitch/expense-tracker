@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"expense-tracker/internal/models"
 	"expense-tracker/internal/repository"
 	"html/template"
@@ -42,7 +43,6 @@ func generateSessionID() string {
 	return hex.EncodeToString(b)
 }
 
-// Middleware авторизации: пускает дальше только залогиненных пользователей
 func (h *ExpenseHandler) AuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("session_id")
@@ -57,7 +57,7 @@ func (h *ExpenseHandler) AuthMiddleware(next http.HandlerFunc) http.HandlerFunc 
 			return
 		}
 
-		// Кладём userID в контекст запроса, чтобы достать его в обработчике
+		// Кладём userID в контекст запроса
 		ctx := context.WithValue(r.Context(), userIDKey, userID)
 		next(w, r.WithContext(ctx))
 	}
@@ -74,7 +74,7 @@ func (h *ExpenseHandler) HandleRegister(w http.ResponseWriter, r *http.Request) 
 		email := r.FormValue("email")
 		password := r.FormValue("password")
 
-		// Хэшируем пароль перед сохранением в БД
+		
 		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 		if err != nil {
 			h.Tpl.ExecuteTemplate(w, "register.html", "Ошибка обработки пароля")
@@ -115,7 +115,7 @@ func (h *ExpenseHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Создаём сессию на 24 часа и ставим cookie
+		// Создаём сессию на 24 часа 
 		sessionID := generateSessionID()
 		expiresAt := time.Now().Add(24 * time.Hour)
 		_ = h.Repo.CreateSession(sessionID, user.ID, expiresAt)
@@ -139,7 +139,7 @@ func (h *ExpenseHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 		_ = h.Repo.DeleteSession(cookie.Value)
 	}
 
-	// Удаляем cookie в браузере
+	
 	http.SetCookie(w, &http.Cookie{
 		Name:   "session_id",
 		Value:  "",
@@ -150,7 +150,7 @@ func (h *ExpenseHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
-// Главная страница (доступна только после AuthMiddleware)
+// Главная страница 
 func (h *ExpenseHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userIDKey).(int)
 
@@ -210,4 +210,47 @@ func (h *ExpenseHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+//  СТАТИСТИКА 
+
+func (h *ExpenseHandler) HandleStatsPage(w http.ResponseWriter, r *http.Request) {
+	h.Tpl.ExecuteTemplate(w, "stats.html", nil)
+}
+
+func (h *ExpenseHandler) HandleStatsByCategoryAPI(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userIDKey).(int)
+	dateFrom := r.URL.Query().Get("from")
+	dateTo := r.URL.Query().Get("to")
+
+	stats, err := h.Repo.GetStatsByCategory(userID, dateFrom, dateTo)
+	if err != nil {
+		http.Error(w, "Ошибка расчёта статистики", http.StatusInternalServerError)
+		return
+	}
+
+	if stats == nil {
+		stats = []models.CategoryStat{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(stats)
+}
+
+func (h *ExpenseHandler) HandleStatsByMonthAPI(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userIDKey).(int)
+	year := r.URL.Query().Get("year")
+
+	stats, err := h.Repo.GetStatsByMonth(userID, year)
+	if err != nil {
+		http.Error(w, "Ошибка расчёта статистики", http.StatusInternalServerError)
+		return
+	}
+
+	if stats == nil {
+		stats = []models.MonthStat{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(stats)
 }

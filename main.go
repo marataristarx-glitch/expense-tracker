@@ -68,16 +68,19 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// Открытые маршруты (доступны без входа)
+	
 	mux.HandleFunc("/register", h.HandleRegister)
 	mux.HandleFunc("/login", h.HandleLogin)
 	mux.HandleFunc("/logout", h.HandleLogout)
 
-	// Защищённые маршруты (требуют авторизации через middleware)
+	
 	mux.HandleFunc("/", h.AuthMiddleware(h.HandleIndex))
 	mux.HandleFunc("/delete", h.AuthMiddleware(h.HandleDelete))
+	mux.HandleFunc("/stats", h.AuthMiddleware(h.HandleStatsPage))
+	mux.HandleFunc("/api/stats/by-category", h.AuthMiddleware(h.HandleStatsByCategoryAPI))
+	mux.HandleFunc("/api/stats/by-month", h.AuthMiddleware(h.HandleStatsByMonthAPI))
 
-	fmt.Println("Сервер Этапа 5 (авторизация и сессии) запущен на http://localhost:8080")
+	fmt.Println("Сервер Этапа 6 (статистика и графики) запущен на http://localhost:8080")
 
 	err = http.ListenAndServe(":8080", mux)
 	if err != nil {

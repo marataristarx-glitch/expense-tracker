@@ -14,8 +14,6 @@ func NewExpenseRepository(db *sql.DB) *ExpenseRepository {
 	return &ExpenseRepository{db: db}
 }
 
-// --- РАБОТА С ПОЛЬЗОВАТЕЛЯМИ И СЕССИЯМИ ---
-
 func (r *ExpenseRepository) CreateUser(email string, passwordHash string) error {
 	_, err := r.db.Exec("INSERT INTO users (email, password_hash) VALUES (?, ?)", email, passwordHash)
 	return err
@@ -46,7 +44,6 @@ func (r *ExpenseRepository) GetUserIDBySession(sessionID string) (int, error) {
 		return 0, err
 	}
 
-	// Проверяем, не истёк ли срок действия сессии
 	expiresAt, err := time.Parse(time.RFC3339, expiresStr)
 	if err != nil || time.Now().After(expiresAt) {
 		_ = r.DeleteSession(sessionID)
@@ -60,8 +57,6 @@ func (r *ExpenseRepository) DeleteSession(sessionID string) error {
 	_, err := r.db.Exec("DELETE FROM sessions WHERE session_id = ?", sessionID)
 	return err
 }
-
-// --- РАБОТА С КАТЕГОРИЯМИ И ТРАТАМИ ---
 
 func (r *ExpenseRepository) GetAllCategories() ([]models.Category, error) {
 	rows, err := r.db.Query("SELECT id, name FROM categories ORDER BY id ASC")
@@ -81,7 +76,6 @@ func (r *ExpenseRepository) GetAllCategories() ([]models.Category, error) {
 	return categories, nil
 }
 
-// Получаем траты ТОЛЬКО текущего пользователя (WHERE e.user_id = ?)
 func (r *ExpenseRepository) GetAll(userID int, categoryID string, dateFrom string, dateTo string) ([]models.Expense, error) {
 	query := `
 		SELECT e.id, e.user_id, e.amount, e.description, e.date, e.category_id, c.name
@@ -132,8 +126,78 @@ func (r *ExpenseRepository) Create(userID int, amount float64, desc string, date
 	return err
 }
 
-// Удаляем трату только если она принадлежит этому пользователю
 func (r *ExpenseRepository) Delete(id int, userID int) error {
 	_, err := r.db.Exec("DELETE FROM expenses WHERE id = ? AND user_id = ?", id, userID)
 	return err
+}
+
+//  СТАТИСТИКА 
+
+func (r *ExpenseRepository) GetStatsByCategory(userID int, dateFrom string, dateTo string) ([]models.CategoryStat, error) {
+	query := `
+		SELECT c.name, SUM(e.amount)
+		FROM expenses e
+		JOIN categories c ON e.category_id = c.id
+		WHERE e.user_id = ?
+	`
+	args := []any{userID}
+
+	if dateFrom != "" {
+		query += " AND e.date >= ?"
+		args = append(args, dateFrom)
+	}
+	if dateTo != "" {
+		query += " AND e.date <= ?"
+		args = append(args, dateTo)
+	}
+
+	query += " GROUP BY c.name ORDER BY SUM(e.amount) DESC"
+
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []models.CategoryStat
+	for rows.Next() {
+		var s models.CategoryStat
+		if err := rows.Scan(&s.Category, &s.Total); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, nil
+}
+
+func (r *ExpenseRepository) GetStatsByMonth(userID int, year string) ([]models.MonthStat, error) {
+	query := `
+		SELECT substr(e.date, 1, 7) AS month, SUM(e.amount)
+		FROM expenses e
+		WHERE e.user_id = ?
+	`
+	args := []any{userID}
+
+	if year != "" {
+		query += " AND substr(e.date, 1, 4) = ?"
+		args = append(args, year)
+	}
+
+	query += " GROUP BY month ORDER BY month ASC"
+
+	rows, err := r.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []models.MonthStat
+	for rows.Next() {
+		var s models.MonthStat
+		if err := rows.Scan(&s.Month, &s.Total); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, nil
 }
