@@ -76,6 +76,15 @@ func (r *ExpenseRepository) GetAllCategories() ([]models.Category, error) {
 	return categories, nil
 }
 
+func (r *ExpenseRepository) CategoryExists(categoryID int) (bool, error) {
+	var count int
+	err := r.db.QueryRow("SELECT COUNT(*) FROM categories WHERE id = ?", categoryID).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
 func (r *ExpenseRepository) GetAll(userID int, categoryID string, dateFrom string, dateTo string) ([]models.Expense, error) {
 	query := `
 		SELECT e.id, e.user_id, e.amount, e.description, e.date, e.category_id, c.name
@@ -127,11 +136,19 @@ func (r *ExpenseRepository) Create(userID int, amount float64, desc string, date
 }
 
 func (r *ExpenseRepository) Delete(id int, userID int) error {
-	_, err := r.db.Exec("DELETE FROM expenses WHERE id = ? AND user_id = ?", id, userID)
-	return err
+	res, err := r.db.Exec("DELETE FROM expenses WHERE id = ? AND user_id = ?", id, userID)
+	if err != nil {
+		return err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
-
-//  СТАТИСТИКА 
 
 func (r *ExpenseRepository) GetStatsByCategory(userID int, dateFrom string, dateTo string) ([]models.CategoryStat, error) {
 	query := `
@@ -167,7 +184,8 @@ func (r *ExpenseRepository) GetStatsByCategory(userID int, dateFrom string, date
 		}
 		stats = append(stats, s)
 	}
-	return stats, nil
+	statsList := stats
+	return statsList, nil
 }
 
 func (r *ExpenseRepository) GetStatsByMonth(userID int, year string) ([]models.MonthStat, error) {
