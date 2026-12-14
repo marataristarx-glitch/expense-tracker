@@ -3,12 +3,15 @@ package handlers
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"expense-tracker/internal/models"
 	"expense-tracker/internal/repository"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -23,8 +26,9 @@ type contextKey string
 const userIDKey contextKey = "userID"
 
 type ExpenseHandler struct {
-	Repo *repository.ExpenseRepository
-	Tpl  *template.Template
+	Repo      *repository.ExpenseRepository
+	Tpl       *template.Template
+	SecretKey string
 }
 
 type IndexPageData struct {
@@ -33,23 +37,23 @@ type IndexPageData struct {
 	SelectedCategory string
 	DateFrom         string
 	DateTo           string
-
-	
-	FormError       string
-	InputAmount     string
-	InputDesc       string
-	InputDate       string
-	InputCategoryID int
+	FormError        string
+	InputAmount      string
+	InputDesc        string
+	InputDate        string
+	InputCategoryID  int
 }
 
-func NewExpenseHandler(repo *repository.ExpenseRepository, tpl *template.Template) *ExpenseHandler {
-	return &ExpenseHandler{Repo: repo, Tpl: tpl}
+func NewExpenseHandler(repo *repository.ExpenseRepository, tpl *template.Template, secretKey string) *ExpenseHandler {
+	return &ExpenseHandler{Repo: repo, Tpl: tpl, SecretKey: secretKey}
 }
 
-func generateSessionID() string {
+func (h *ExpenseHandler) generateSessionID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	raw := hex.EncodeToString(b) + h.SecretKey
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 func (h *ExpenseHandler) AuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
@@ -71,7 +75,6 @@ func (h *ExpenseHandler) AuthMiddleware(next http.HandlerFunc) http.HandlerFunc 
 	}
 }
 
-// Регистрация 
 func (h *ExpenseHandler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		_ = h.Tpl.ExecuteTemplate(w, "register.html", nil)
@@ -111,7 +114,6 @@ func (h *ExpenseHandler) HandleRegister(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-// Вход с валидацией
 func (h *ExpenseHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		_ = h.Tpl.ExecuteTemplate(w, "login.html", nil)
@@ -142,7 +144,7 @@ func (h *ExpenseHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		sessionID := generateSessionID()
+		sessionID := h.generateSessionID()
 		expiresAt := time.Now().Add(24 * time.Hour)
 		if err := h.Repo.CreateSession(sessionID, user.ID, expiresAt); err != nil {
 			http.Error(w, "Ошибка создания сессии", http.StatusInternalServerError)
@@ -161,7 +163,6 @@ func (h *ExpenseHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Выход
 func (h *ExpenseHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie("session_id")
 	if err == nil {
@@ -178,9 +179,7 @@ func (h *ExpenseHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
-// Главная страница + проверка 404 
 func (h *ExpenseHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
-	// Если путь не "/", значит пользователь ввёл несуществующий адрес -> отдаём 404
 	if r.URL.Path != "/" {
 		w.WriteHeader(http.StatusNotFound)
 		_ = h.Tpl.ExecuteTemplate(w, "404.html", nil)
@@ -227,7 +226,6 @@ func (h *ExpenseHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
 		amount, errAmount := strconv.ParseFloat(amountStr, 64)
 		categoryID, errCat := strconv.Atoi(catIDStr)
 
-		// Серверная валидация полей
 		var validationErr string
 		if errAmount != nil || amount <= 0 {
 			validationErr = "Сумма расхода должна быть положительным числом"
@@ -248,7 +246,6 @@ func (h *ExpenseHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		
 		if validationErr != "" {
 			list, _ := h.Repo.GetAll(userID, "", "", "")
 			categories, _ := h.Repo.GetAllCategories()
@@ -279,7 +276,6 @@ func (h *ExpenseHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
 }
 
-// Удаление расхода 
 func (h *ExpenseHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
 		http.Error(w, "Метод не поддерживается", http.StatusMethodNotAllowed)
@@ -307,7 +303,39 @@ func (h *ExpenseHandler) HandleDelete(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-//  СТОИСТИКА 
+func (h *ExpenseHandler) HandleExportCSV(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userIDKey).(int)
+	categoryID := r.URL.Query().Get("category")
+	dateFrom := r.URL.Query().Get("from")
+	dateTo := r.URL.Query().Get("to")
+
+	list, err := h.Repo.GetAll(userID, categoryID, dateFrom, dateTo)
+	if err != nil {
+		http.Error(w, "Ошибка выгрузки данных", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", "attachment; filename=\"expenses.csv\"")
+
+	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
+
+	writer := csv.NewWriter(w)
+	defer writer.Flush()
+
+	_ = writer.Write([]string{"ID", "Сумма", "Категория", "Описание", "Дата"})
+
+	for _, item := range list {
+		row := []string{
+			strconv.Itoa(item.ID),
+			fmt.Sprintf("%.2f", item.Amount),
+			item.CategoryName,
+			item.Description,
+			item.Date,
+		}
+		_ = writer.Write(row)
+	}
+}
 
 func (h *ExpenseHandler) HandleStatsPage(w http.ResponseWriter, r *http.Request) {
 	_ = h.Tpl.ExecuteTemplate(w, "stats.html", nil)

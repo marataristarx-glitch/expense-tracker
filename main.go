@@ -2,18 +2,33 @@ package main
 
 import (
 	"database/sql"
+	"expense-tracker/internal/handlers"
+	"expense-tracker/internal/repository"
 	"fmt"
 	"html/template"
 	"net/http"
+	"os"
 
-	"expense-tracker/internal/handlers"
-	"expense-tracker/internal/repository"
-
+	"github.com/joho/godotenv"
 	_ "modernc.org/sqlite"
 )
 
+func getEnv(key string, fallback string) string {
+	val := os.Getenv(key)
+	if val == "" {
+		return fallback
+	}
+	return val
+}
+
 func main() {
-	db, err := sql.Open("sqlite", "expenses.db")
+	_ = godotenv.Load()
+
+	port := getEnv("PORT", "8080")
+	dbPath := getEnv("DB_PATH", "expenses.db")
+	secretKey := getEnv("SESSION_SECRET", "default_secret_key")
+
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		fmt.Printf("Не удалось открыть базу данных: %v\n", err)
 		return
@@ -64,25 +79,27 @@ func main() {
 	tpl := template.Must(template.ParseGlob("web/templates/*.html"))
 
 	repo := repository.NewExpenseRepository(db)
-	h := handlers.NewExpenseHandler(repo, tpl)
+	h := handlers.NewExpenseHandler(repo, tpl, secretKey)
 
 	mux := http.NewServeMux()
 
-	
+	fs := http.FileServer(http.Dir("web/static"))
+	mux.Handle("/static/", http.StripPrefix("/static/", fs))
+
 	mux.HandleFunc("/register", h.HandleRegister)
 	mux.HandleFunc("/login", h.HandleLogin)
 	mux.HandleFunc("/logout", h.HandleLogout)
 
-	
 	mux.HandleFunc("/", h.AuthMiddleware(h.HandleIndex))
 	mux.HandleFunc("/delete", h.AuthMiddleware(h.HandleDelete))
+	mux.HandleFunc("/export", h.AuthMiddleware(h.HandleExportCSV))
 	mux.HandleFunc("/stats", h.AuthMiddleware(h.HandleStatsPage))
 	mux.HandleFunc("/api/stats/by-category", h.AuthMiddleware(h.HandleStatsByCategoryAPI))
 	mux.HandleFunc("/api/stats/by-month", h.AuthMiddleware(h.HandleStatsByMonthAPI))
 
-	fmt.Println("Сервер Этапа 6 (статистика и графики) запущен на http://localhost:8080")
+	fmt.Println("Сервер Этапа 8 запущен на http://localhost:" + port)
 
-	err = http.ListenAndServe(":8080", mux)
+	err = http.ListenAndServe(":"+port, mux)
 	if err != nil {
 		fmt.Printf("Ошибка при запуске сервера: %v\n", err)
 	}

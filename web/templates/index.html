@@ -1,44 +1,44 @@
 {{define "content"}}
 
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-    <a href="/stats" style="font-weight: bold;">Посмотреть статистику (графики)</a>
-    <form action="/logout" method="POST" style="display:inline;">
-        <button type="submit">Выйти из аккаунта</button>
+<div class="navbar">
+    <div class="nav-links">
+        <a href="/">Расходы</a>
+        <a href="/stats">Статистика</a>
+        <a href="/export?category={{.SelectedCategory}}&from={{.DateFrom}}&to={{.DateTo}}">Скачать CSV</a>
+    </div>
+    <form action="/logout" method="POST" style="margin:0;">
+        <button type="submit" class="btn-secondary">Выйти</button>
     </form>
 </div>
 
 <h4>Добавить расход</h4>
 
 {{if .FormError}}
-    <p style="color: red; background: #ffe6e6; padding: 8px; border: 1px solid red; border-radius: 4px;">
-        Ошибка: {{.FormError}}
-    </p>
+    <div class="error-msg">Ошибка: {{.FormError}}</div>
 {{end}}
 
 <form action="/" method="POST">
-    <label>Сумма трат:</label><br>
-    <input type="number" step="0.01" name="amount" value="{{.InputAmount}}" required placeholder="Например: 250.50"><br>
+    <label>Сумма трат:</label>
+    <input type="number" step="0.01" name="amount" value="{{.InputAmount}}" required placeholder="Например: 250.50">
     
-    <label>Категория:</label><br>
+    <label>Категория:</label>
     <select name="category_id" required>
         {{range .Categories}}
             <option value="{{.ID}}" {{if eq .ID $.InputCategoryID}}selected{{end}}>{{.Name}}</option>
         {{end}}
-    </select><br>
+    </select>
 
-    <label>Что купил (описание):</label><br>
-    <input type="text" name="description" value="{{.InputDesc}}" required placeholder="Например: Обед в столовой"><br>
+    <label>Что купил (описание):</label>
+    <input type="text" name="description" value="{{.InputDesc}}" required placeholder="Например: Обед в столовой">
     
-    <label>Когда (дата):</label><br>
-    <input type="date" name="date" value="{{.InputDate}}" required><br>
+    <label>Когда (дата):</label>
+    <input type="date" name="date" value="{{.InputDate}}" required>
     
     <button type="submit">Добавить в базу данных</button>
 </form>
 
-<hr>
-
 <h4>Фильтр расходов</h4>
-<form action="/" method="GET">
+<form action="/" method="GET" class="filter-form">
     <label>Категория:</label>
     <select name="category">
         <option value="">Все категории</option>
@@ -56,40 +56,42 @@
     <input type="date" name="to" value="{{.DateTo}}">
 
     <button type="submit">Фильтровать</button>
-    <a href="/">Сбросить</a>
+    <a href="/" class="btn btn-secondary">Сбросить</a>
 </form>
 
 <h4>История расходов из базы данных</h4>
-<table>
-    <thead>
-        <tr>
-            <th>Сумма</th>
-            <th>Категория</th>
-            <th>Описание</th>
-            <th>Дата</th>
-            <th>Действие</th>
-        </tr>
-    </thead>
-    <tbody>
-        {{range .Expenses}}
-        <tr>
-            <td>{{.Amount}} руб.</td>
-            <td>{{.CategoryName}}</td>
-            <td>{{.Description}}</td>
-            <td>{{.Date}}</td>
-            <td>
-                <form action="/delete" method="POST" style="display:inline; margin:0; padding:0;">
-                    <input type="hidden" name="id" value="{{.ID}}">
-                    <button type="submit" class="btn-del" onclick="return confirm('Реально удалить запись?')">Удалить</button>
-                </form>
-            </td>
-        </tr>
-        {{else}}
-        <tr>
-            <td colspan="5" style="text-align: center; color: #888;">Записей не найдено.</td>
-        </tr>
-        {{end}}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Сумма</th>
+                <th>Категория</th>
+                <th>Описание</th>
+                <th>Дата</th>
+                <th>Действие</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Expenses}}
+            <tr>
+                <td>{{.Amount}} руб.</td>
+                <td>{{.CategoryName}}</td>
+                <td>{{.Description}}</td>
+                <td>{{.Date}}</td>
+                <td>
+                    <form action="/delete" method="POST" style="margin:0;">
+                        <input type="hidden" name="id" value="{{.ID}}">
+                        <button type="submit" class="btn-del" onclick="return confirm('Реально удалить запись?')">Удалить</button>
+                    </form>
+                </td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="5" style="text-align: center; color: #888;">Записей не найдено.</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
 
 {{end}}

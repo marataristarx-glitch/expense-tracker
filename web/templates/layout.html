@@ -2,24 +2,13 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Учёт личных трат</title>
-    <!-- Простые стили, чтоб таблица и форма ровно стояли -->
-    <style>
-        body { font-family: Arial, sans-serif; margin: 40px; background: #fafafa; color: #333; }
-        .container { max-width: 600px; background: #fff; padding: 20px; border: 1px solid #ccc; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { padding: 10px; border: 1px solid #ddd; text-align: left; }
-        th { background: #f2f2f2; }
-        form { margin-bottom: 20px; }
-        input { padding: 6px; margin-bottom: 10px; width: 95%; }
-        .btn-del { color: red; background: none; border: none; cursor: pointer; text-decoration: underline; padding: 0; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Учёт личных расходов</title>
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
-        <h2>Учёт личных трат (Этап 3: SQLite)</h2>
-        
-        <!-- Сюда подставится код из index.html -->
+        <h2>Трекер личных расходов</h2>
         {{template "content" .}}
     </div>
 </body>

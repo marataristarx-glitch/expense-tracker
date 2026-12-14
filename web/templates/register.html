@@ -2,22 +2,26 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Регистрация — Учёт трат</title>
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <h2>Регистрация</h2>
-    {{if .}}<p style="color: red;">{{.}}</p>{{end}}
+    <div class="auth-container">
+        <h2>Регистрация</h2>
+        {{if .}}<div class="error-msg">{{.}}</div>{{end}}
 
-    <form action="/register" method="POST">
-        <label>Email:</label><br>
-        <input type="email" name="email" required><br><br>
+        <form action="/register" method="POST">
+            <label>Email:</label>
+            <input type="email" name="email" required>
 
-        <label>Пароль:</label><br>
-        <input type="password" name="password" required><br><br>
+            <label>Пароль:</label>
+            <input type="password" name="password" required>
 
-        <button type="submit">Зарегистрироваться</button>
-    </form>
+            <button type="submit" style="width: 100%;">Зарегистрироваться</button>
+        </form>
 
-    <p>Уже есть аккаунт? <a href="/login">Войти</a></p>
+        <p>Уже есть аккаунт? <a href="/login">Войти</a></p>
+    </div>
 </body>
 </html>
